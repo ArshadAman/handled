@@ -1,7 +1,9 @@
 import { PrismaClient, AgencyRole } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({
+  datasourceUrl: process.env.NETLIFY_DB_URL ?? process.env.DATABASE_URL,
+});
 
 async function main() {
   const passwordHash = await bcrypt.hash("CenvoraDemo@2026", 10);
