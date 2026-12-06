@@ -7,6 +7,9 @@ const globalForPrisma = globalThis as unknown as {
 export const prisma =
   globalForPrisma.prisma ??
   new PrismaClient({
+    // On Netlify, NETLIFY_DB_URL is injected automatically for the managed
+    // Netlify Database. Fall back to DATABASE_URL for local/self-hosted Postgres.
+    datasourceUrl: process.env.NETLIFY_DB_URL ?? process.env.DATABASE_URL,
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
 
