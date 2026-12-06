@@ -1,0 +1,1078 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum AgencyRole {
+  OWNER
+  ADMIN
+  PROJECT_MANAGER
+  TEAM_MEMBER
+  FINANCE
+}
+
+enum ClientStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum ProjectInternalStatus {
+  DISCOVERY
+  IN_PROGRESS
+  BLOCKED
+  IN_REVIEW
+  COMPLETED
+  ON_HOLD
+}
+
+enum ProjectClientStatus {
+  ON_TRACK
+  NEEDS_INPUT
+  AT_RISK
+  COMPLETED
+  PAUSED
+}
+
+enum MilestoneStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  IN_REVIEW
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum RequestClassification {
+  IN_SCOPE
+  ADDITIONAL_WORK
+  PRICING_REQUIRED
+  REJECTED_OR_DEFERRED
+}
+
+enum RequestStatus {
+  OPEN
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum DeliverableStatus {
+  DRAFT
+  IN_REVIEW
+  CHANGES_REQUESTED
+  APPROVED
+}
+
+enum ApprovalDecision {
+  APPROVED
+  CHANGES_REQUESTED
+}
+
+enum MeetingStatus {
+  SCHEDULED
+  LIVE
+  PROCESSING
+  PROCESSED
+  FAILED
+  CANCELLED
+}
+
+enum ConsentStatus {
+  PENDING
+  GRANTED
+  DECLINED
+}
+
+enum RecordingStatus {
+  IDLE
+  RECORDING
+  STOPPED
+  UPLOADED
+  FAILED
+}
+
+enum ActionItemStatus {
+  OPEN
+  IN_PROGRESS
+  DONE
+}
+
+enum CommunicationChannel {
+  WHATSAPP
+  CALL
+  VOICE_RECAP
+  EMAIL
+  OTHER
+}
+
+enum CommunicationDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PAID
+  OVERDUE
+  VOID
+}
+
+enum ChangeOrderStatus {
+  DRAFT
+  PENDING_CLIENT_APPROVAL
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum WaitingOnClientReason {
+  NONE
+  WAITING_APPROVAL
+  WAITING_CONTENT
+  WAITING_CREDENTIALS
+  WAITING_FEEDBACK
+  WAITING_INFO
+}
+
+enum ClientInputRequestStatus {
+  PENDING
+  SUBMITTED
+  COMPLETED
+  OVERDUE
+}
+
+enum DecisionConfirmationStatus {
+  PROPOSED
+  CONFIRMED
+  SUPERSEDED
+}
+
+enum PaymentGatePolicy {
+  NONE
+  BEFORE_START
+  BEFORE_MILESTONE
+  REVIEW_IF_OVERDUE
+}
+
+enum DeliveryHoldStatus {
+  ACTIVE
+  PAYMENT_HOLD_REVIEW
+  PAUSED_FOR_PAYMENT
+  OVERRIDE_CONTINUE
+}
+
+enum OnboardingItemCategory {
+  COMMERCIAL
+  STAKEHOLDERS
+  PREREQUISITES
+  DELIVERY_SETUP
+}
+
+enum OnboardingItemStatus {
+  PENDING
+  COMPLETED
+  NOT_APPLICABLE
+}
+
+// ============================================================================
+// Identity, Auth & Multi-Tenant Agency Core
+// ============================================================================
+
+model Agency {
+  id                      String   @id @default(cuid())
+  name                    String
+  slug                    String   @unique
+  defaultCurrency         String   @default("INR")
+  defaultApprovalSlaHours Int      @default(48)
+  logoUrl                 String?
+  website                 String?
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+
+  memberships         AgencyMembership[]
+  invites             AgencyInvite[]
+  clients             Client[]
+  clientContacts      ClientContact[]
+  clientInvites       ClientInvite[]
+  projects            Project[]
+  milestones          Milestone[]
+  tasks               Task[]
+  clientRequests      ClientRequest[]
+  requestComments     RequestComment[]
+  changeOrders        ChangeOrder[]
+  deliverables        Deliverable[]
+  deliverableVersions DeliverableVersion[]
+  deliverableApprovals DeliverableApproval[]
+  clientInputRequests ClientInputRequest[]
+  decisionRecords     DecisionRecord[]
+  meetings            Meeting[]
+  meetingParticipants MeetingParticipant[]
+  meetingRecordings   MeetingRecording[]
+  meetingTranscripts  MeetingTranscript[]
+  meetingSummaries    MeetingSummary[]
+  meetingActionItems  MeetingActionItem[]
+  communicationLogs   CommunicationLog[]
+  invoices            Invoice[]
+  invoicePayments     InvoicePayment[]
+  projectOnboardings  ProjectOnboarding[]
+  activityEvents      ActivityEvent[]
+  notifications       Notification[]
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts            Account[]
+  sessions            Session[]
+  memberships         AgencyMembership[]
+  sentAgencyInvites   AgencyInvite[]       @relation("AgencyInvitedBy")
+  clientContacts      ClientContact[]
+  sentClientInvites   ClientInvite[]       @relation("ClientInvitedBy")
+  assignedTasks       Task[]               @relation("TaskAssignee")
+  createdRequests     ClientRequest[]      @relation("RequestCreatedBy")
+  reviewedRequests    ClientRequest[]      @relation("RequestReviewedBy")
+  requestComments     RequestComment[]
+  uploadedVersions    DeliverableVersion[]
+  deliverableApprovals DeliverableApproval[]
+  createdMeetings     Meeting[]
+  meetingParticipants MeetingParticipant[]
+  assignedActionItems MeetingActionItem[]
+  loggedComms                  CommunicationLog[]      @relation("CommLoggedBy")
+  reviewedComms                CommunicationLog[]      @relation("CommReviewedBy")
+  preparedChangeOrders         ChangeOrder[]           @relation("ChangeOrderPreparedBy")
+  revisionExceptionDeliverables Deliverable[]          @relation("DeliverableRevisionExceptionBy")
+  requestedClientInputs        ClientInputRequest[]    @relation("ClientInputRequestedBy")
+  recordedDecisions            DecisionRecord[]        @relation("DecisionRecordedBy")
+  recordedInvoicePayments      InvoicePayment[]        @relation("InvoicePaymentRecordedBy")
+  deliveryHoldDecidedProjects  Project[]               @relation("ProjectDeliveryHoldDecidedBy")
+  assignedOnboardingItems      ProjectOnboardingItem[] @relation("OnboardingItemAssignedTo")
+  reviewedActionItems          MeetingActionItem[]     @relation("ActionItemReviewedBy")
+  activityEvents               ActivityEvent[]
+  notifications                Notification[]
+}
+
+model AgencyMembership {
+  id        String       @id @default(cuid())
+  agencyId  String
+  userId    String
+  roles     AgencyRole[]
+  isActive  Boolean      @default(true)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([agencyId, userId])
+  @@index([agencyId])
+  @@index([userId])
+}
+
+model AgencyInvite {
+  id          String       @id @default(cuid())
+  agencyId    String
+  email       String
+  roles       AgencyRole[]
+  token       String       @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime     @default(now())
+
+  agency    Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  invitedBy User   @relation("AgencyInvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([email])
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ============================================================================
+// Clients & Contacts
+// ============================================================================
+
+model Client {
+  id          String       @id @default(cuid())
+  agencyId    String
+  name        String
+  companyName String
+  email       String
+  phone       String?
+  status      ClientStatus @default(ACTIVE)
+  notes       String?      @db.Text
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  agency              Agency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  contacts            ClientContact[]
+  invites             ClientInvite[]
+  projects            Project[]
+  clientRequests      ClientRequest[]
+  changeOrders        ChangeOrder[]
+  clientInputRequests ClientInputRequest[]
+  decisionRecords     DecisionRecord[]
+  communicationLogs   CommunicationLog[]
+  invoices            Invoice[]
+
+  @@index([agencyId])
+}
+
+model ClientContact {
+  id        String   @id @default(cuid())
+  agencyId  String
+  clientId  String
+  userId    String?
+  name      String
+  email     String
+  phone     String?
+  roleTitle String?
+  isPrimary Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agency                Agency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  client                Client               @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user                  User?                @relation(fields: [userId], references: [id], onDelete: SetNull)
+  meetingParticipants   MeetingParticipant[]
+  decidedChangeOrders   ChangeOrder[]        @relation("ChangeOrderDecidedBy")
+  approvableDeliverables Deliverable[]       @relation("DeliverableApprover")
+  assignedClientInputs  ClientInputRequest[] @relation("ClientInputAssignedContact")
+  primaryOnboardings    ProjectOnboarding[]  @relation("OnboardingPrimaryContact")
+  approverOnboardings   ProjectOnboarding[]  @relation("OnboardingAuthorizedApprover")
+
+  @@index([agencyId])
+  @@index([clientId])
+}
+
+model ClientInvite {
+  id          String    @id @default(cuid())
+  agencyId    String
+  clientId    String
+  email       String
+  token       String    @unique
+  invitedById String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  agency    Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  client    Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  invitedBy User   @relation("ClientInvitedBy", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([clientId])
+}
+
+// ============================================================================
+// Projects, Milestones & Tasks
+// ============================================================================
+
+model Project {
+  id                      String                @id @default(cuid())
+  agencyId                String
+  clientId                String
+  name                    String
+  description             String?               @db.Text
+  internalStatus          ProjectInternalStatus @default(DISCOVERY)
+  clientVisibleStatus     ProjectClientStatus   @default(ON_TRACK)
+  clientStatusSummary     String?               @db.Text
+  startDate               DateTime?
+  targetDate              DateTime?
+  originalDueDate         DateTime?
+  budgetMinor             Int?
+  currency                String                @default("INR")
+  waitingOnClientReason   WaitingOnClientReason @default(NONE)
+  waitingSince            DateTime?
+  paymentGatePolicy       PaymentGatePolicy     @default(NONE)
+  deliveryHoldStatus      DeliveryHoldStatus    @default(ACTIVE)
+  deliveryHoldReason      String?               @db.Text
+  deliveryHoldDecidedById String?
+  deliveryHoldDecidedAt   DateTime?
+  createdAt               DateTime              @default(now())
+  updatedAt               DateTime              @updatedAt
+
+  agency                Agency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  client                Client               @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  deliveryHoldDecidedBy User?                @relation("ProjectDeliveryHoldDecidedBy", fields: [deliveryHoldDecidedById], references: [id], onDelete: SetNull)
+  milestones            Milestone[]
+  tasks                 Task[]
+  clientRequests        ClientRequest[]
+  changeOrders          ChangeOrder[]
+  deliverables          Deliverable[]
+  clientInputRequests   ClientInputRequest[]
+  decisionRecords       DecisionRecord[]
+  meetings              Meeting[]
+  communicationLogs     CommunicationLog[]
+  invoices              Invoice[]
+  onboarding            ProjectOnboarding?
+  activityEvents        ActivityEvent[]
+
+  @@index([agencyId])
+  @@index([clientId])
+}
+
+model Milestone {
+  id                    String                @id @default(cuid())
+  agencyId              String
+  projectId             String
+  title                 String
+  description           String?               @db.Text
+  status                MilestoneStatus       @default(PLANNED)
+  dueDate               DateTime?
+  originalDueDate       DateTime?
+  waitingOnClientReason WaitingOnClientReason @default(NONE)
+  waitingSince          DateTime?
+  orderIndex            Int                   @default(0)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  agency       Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks        Task[]
+  deliverables Deliverable[]
+
+  @@index([agencyId])
+  @@index([projectId])
+}
+
+model Task {
+  id                    String                @id @default(cuid())
+  agencyId              String
+  projectId             String
+  milestoneId           String?
+  title                 String
+  description           String?               @db.Text
+  status                TaskStatus            @default(TODO)
+  priority              TaskPriority          @default(MEDIUM)
+  assigneeId            String?
+  dueDate               DateTime?
+  originalDueDate       DateTime?
+  waitingOnClientReason WaitingOnClientReason @default(NONE)
+  waitingSince          DateTime?
+  isClientVisible       Boolean               @default(false)
+  sourceChangeOrderId   String?
+  sourceMeetingId       String?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  agency            Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project           Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone         Milestone?         @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  assignee          User?              @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  sourceChangeOrder ChangeOrder?       @relation(fields: [sourceChangeOrderId], references: [id], onDelete: SetNull)
+  sourceMeeting     Meeting?           @relation("TaskSourceMeeting", fields: [sourceMeetingId], references: [id], onDelete: SetNull)
+  meetingActionItem MeetingActionItem?
+
+  @@index([agencyId])
+  @@index([projectId])
+  @@index([assigneeId])
+  @@index([sourceChangeOrderId])
+  @@index([sourceMeetingId])
+}
+
+// ============================================================================
+// Client Requests & Scope Triage
+// ============================================================================
+
+model ClientRequest {
+  id             String                @id @default(cuid())
+  agencyId       String
+  projectId      String
+  clientId       String
+  createdById    String
+  title          String
+  description    String                @db.Text
+  classification RequestClassification @default(IN_SCOPE)
+  status         RequestStatus         @default(OPEN)
+  estimatedMinor Int?
+  currency       String                @default("INR")
+  reviewedById   String?
+  reviewedAt     DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  agency       Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  client       Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  createdBy    User             @relation("RequestCreatedBy", fields: [createdById], references: [id], onDelete: Cascade)
+  reviewedBy   User?            @relation("RequestReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  comments     RequestComment[]
+  changeOrders ChangeOrder[]
+
+  @@index([agencyId])
+  @@index([projectId])
+  @@index([clientId])
+}
+
+model RequestComment {
+  id         String   @id @default(cuid())
+  agencyId   String
+  requestId  String
+  authorId   String
+  body       String   @db.Text
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  agency  Agency        @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  request ClientRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  author  User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([requestId])
+}
+
+model ChangeOrder {
+  id                     String            @id @default(cuid())
+  agencyId               String
+  clientId               String
+  projectId              String
+  clientRequestId        String?
+  title                  String
+  description            String            @db.Text
+  reason                 String            @db.Text
+  additionalDeliverables String            @db.Text
+  proposedPriceMinor     Int
+  currency               String            @default("INR")
+  deliveryImpact         String            @db.Text
+  additionalDurationDays Int?
+  revisionAllowance      Int?
+  preparedById           String
+  status                 ChangeOrderStatus @default(DRAFT)
+  submittedAt            DateTime?
+  decidedByContactId     String?
+  decidedAt              DateTime?
+  clientFeedback         String?           @db.Text
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @updatedAt
+
+  agency           Agency         @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  client           Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project          Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientRequest    ClientRequest? @relation(fields: [clientRequestId], references: [id], onDelete: SetNull)
+  preparedBy       User           @relation("ChangeOrderPreparedBy", fields: [preparedById], references: [id], onDelete: Cascade)
+  decidedByContact ClientContact? @relation("ChangeOrderDecidedBy", fields: [decidedByContactId], references: [id], onDelete: SetNull)
+  tasks            Task[]
+
+  @@index([agencyId])
+  @@index([projectId])
+  @@index([clientId])
+}
+
+// ============================================================================
+// Deliverables, Versions & Client Approvals
+// ============================================================================
+
+model Deliverable {
+  id                    String                @id @default(cuid())
+  agencyId              String
+  projectId             String
+  milestoneId           String?
+  title                 String
+  description           String?               @db.Text
+  status                DeliverableStatus     @default(DRAFT)
+  currentVersionNumber  Int                   @default(1)
+  revisionAllowance     Int?
+  revisionCount         Int                   @default(0)
+  revisionExceptionNote String?               @db.Text
+  revisionExceptionById String?
+  approverContactId     String?
+  approvalDueAt         DateTime?
+  slaHours              Int?
+  lastReminderAt        DateTime?
+  waitingOnClientReason WaitingOnClientReason @default(NONE)
+  waitingSince          DateTime?
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  agency              Agency                @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project             Project               @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  milestone           Milestone?            @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
+  revisionExceptionBy User?                 @relation("DeliverableRevisionExceptionBy", fields: [revisionExceptionById], references: [id], onDelete: SetNull)
+  approverContact     ClientContact?        @relation("DeliverableApprover", fields: [approverContactId], references: [id], onDelete: SetNull)
+  versions            DeliverableVersion[]
+  approvals           DeliverableApproval[]
+
+  @@index([agencyId])
+  @@index([projectId])
+}
+
+model DeliverableVersion {
+  id            String   @id @default(cuid())
+  agencyId      String
+  deliverableId String
+  versionNumber Int
+  fileKey       String
+  fileName      String
+  fileSize      Int
+  mimeType      String
+  notes         String?  @db.Text
+  uploadedById  String
+  createdAt     DateTime @default(now())
+
+  agency      Agency                @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  deliverable Deliverable           @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  uploadedBy  User                  @relation(fields: [uploadedById], references: [id], onDelete: Cascade)
+  approvals   DeliverableApproval[]
+
+  @@unique([deliverableId, versionNumber])
+  @@index([agencyId])
+}
+
+model DeliverableApproval {
+  id            String           @id @default(cuid())
+  agencyId      String
+  deliverableId String
+  versionId     String
+  decidedById   String
+  status        ApprovalDecision
+  feedback      String?          @db.Text
+  decidedAt     DateTime         @default(now())
+  createdAt     DateTime         @default(now())
+
+  agency      Agency             @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  deliverable Deliverable        @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  version     DeliverableVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  decidedBy   User               @relation(fields: [decidedById], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([deliverableId])
+}
+
+model ClientInputRequest {
+  id                String                   @id @default(cuid())
+  agencyId          String
+  clientId          String
+  projectId         String?
+  title             String
+  description       String                   @db.Text
+  requiredInfo      String                   @db.Text
+  assignedContactId String?
+  dueAt             DateTime?
+  status            ClientInputRequestStatus @default(PENDING)
+  response          String?                  @db.Text
+  submittedAt       DateTime?
+  completedAt       DateTime?
+  lastReminderAt    DateTime?
+  requestedById     String
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  agency          Agency         @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  client          Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project         Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  assignedContact ClientContact? @relation("ClientInputAssignedContact", fields: [assignedContactId], references: [id], onDelete: SetNull)
+  requestedBy     User           @relation("ClientInputRequestedBy", fields: [requestedById], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([clientId])
+  @@index([projectId])
+}
+
+model DecisionRecord {
+  id                 String                     @id @default(cuid())
+  agencyId           String
+  clientId           String
+  projectId          String?
+  title              String
+  description        String                     @db.Text
+  relatedEntityType  String?
+  relatedEntityId    String?
+  decisionDate       DateTime                   @default(now())
+  recordedById       String
+  confirmationStatus DecisionConfirmationStatus @default(PROPOSED)
+  supportingEvidence String?                    @db.Text
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  agency     Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  client     Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  recordedBy User     @relation("DecisionRecordedBy", fields: [recordedById], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([clientId])
+  @@index([projectId])
+}
+
+// ============================================================================
+// Meetings, Recording Consent, AI Transcription & Summaries
+// ============================================================================
+
+model Meeting {
+  id          String        @id @default(cuid())
+  agencyId    String
+  projectId   String
+  title       String
+  description String?       @db.Text
+  channelName String        @unique
+  status      MeetingStatus @default(SCHEDULED)
+  scheduledAt DateTime
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  agency         Agency               @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project        Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy      User                 @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  participants   MeetingParticipant[]
+  recordings     MeetingRecording[]
+  transcript     MeetingTranscript?
+  summary        MeetingSummary?
+  actionItems    MeetingActionItem[]
+  generatedTasks Task[]               @relation("TaskSourceMeeting")
+
+  @@index([agencyId])
+  @@index([projectId])
+}
+
+model MeetingParticipant {
+  id              String        @id @default(cuid())
+  agencyId        String
+  meetingId       String
+  userId          String?
+  clientContactId String?
+  displayName     String
+  email           String?
+  role            String        @default("PARTICIPANT")
+  consentStatus   ConsentStatus @default(PENDING)
+  consentedAt     DateTime?
+  joinedAt        DateTime?
+  leftAt          DateTime?
+
+  agency        Agency         @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  meeting       Meeting        @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user          User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  clientContact ClientContact? @relation(fields: [clientContactId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId])
+  @@index([meetingId])
+}
+
+model MeetingRecording {
+  id          String          @id @default(cuid())
+  agencyId    String
+  meetingId   String
+  resourceId  String?
+  sid         String?
+  status      RecordingStatus @default(IDLE)
+  fileKey     String?
+  fileUrl     String?
+  durationSec Int?
+  mimeType    String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([meetingId])
+}
+
+model MeetingTranscript {
+  id        String   @id @default(cuid())
+  agencyId  String
+  meetingId String   @unique
+  language  String   @default("en")
+  fullText  String   @db.Text
+  segments  Json
+  modelUsed String   @default("gemini-2.5-flash")
+  createdAt DateTime @default(now())
+
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+}
+
+model MeetingSummary {
+  id                    String   @id @default(cuid())
+  agencyId              String
+  meetingId             String   @unique
+  executiveSummary      String   @db.Text
+  keyDecisions          Json
+  risks                 Json
+  suggestedScopeChanges Json?
+  followUpDraft         String?  @db.Text
+  clientVisibleSummary  String?  @db.Text
+  isPublishedToClient   Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  agency  Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  meeting Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+}
+
+model MeetingActionItem {
+  id              String           @id @default(cuid())
+  agencyId        String
+  meetingId       String
+  title           String
+  assigneeName    String?
+  assigneeId      String?
+  dueDate         DateTime?
+  status          ActionItemStatus @default(OPEN)
+  convertedTaskId String?          @unique
+  reviewedById    String?
+  reviewedAt      DateTime?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  agency        Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  meeting       Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  assignee      User?   @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  convertedTask Task?   @relation(fields: [convertedTaskId], references: [id], onDelete: SetNull)
+  reviewedBy    User?   @relation("ActionItemReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([agencyId])
+  @@index([meetingId])
+}
+
+// ============================================================================
+// Communication Logs (WhatsApp / Call / Voice Recap)
+// ============================================================================
+
+model CommunicationLog {
+  id              String                 @id @default(cuid())
+  agencyId        String
+  projectId       String
+  clientId        String?
+  channel         CommunicationChannel
+  direction       CommunicationDirection @default(INBOUND)
+  summary         String                 @db.Text
+  rawText         String?                @db.Text
+  participants    String?
+  attachments     Json?
+  isClientVisible Boolean                @default(false)
+  audioFileKey    String?
+  transcriptText  String?                @db.Text
+  structuredRecap Json?
+  isReviewed      Boolean                @default(false)
+  reviewedById    String?
+  reviewedAt      DateTime?
+  loggedById      String
+  occurredAt      DateTime               @default(now())
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  agency     Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  client     Client? @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  loggedBy   User    @relation("CommLoggedBy", fields: [loggedById], references: [id], onDelete: Cascade)
+  reviewedBy User?   @relation("CommReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([agencyId])
+  @@index([projectId])
+}
+
+// ============================================================================
+// Invoices, Append-Only Activity History & Notifications
+// ============================================================================
+
+model Invoice {
+  id             String        @id @default(cuid())
+  agencyId       String
+  projectId      String
+  clientId       String
+  invoiceNumber  String
+  status         InvoiceStatus @default(DRAFT)
+  currency       String        @default("INR")
+  amountMinor    Int
+  taxMinor       Int           @default(0)
+  totalMinor     Int
+  issueDate      DateTime      @default(now())
+  dueDate        DateTime
+  paidAt         DateTime?
+  lastReminderAt DateTime?
+  lineItems      Json
+  notes          String?       @db.Text
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  agency   Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project  Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  client   Client           @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  payments InvoicePayment[]
+
+  @@unique([agencyId, invoiceNumber])
+  @@index([agencyId])
+  @@index([projectId])
+  @@index([clientId])
+}
+
+model InvoicePayment {
+  id           String   @id @default(cuid())
+  agencyId     String
+  invoiceId    String
+  amountMinor  Int
+  currency     String   @default("INR")
+  paidAt       DateTime @default(now())
+  method       String?
+  reference    String?
+  notes        String?  @db.Text
+  recordedById String
+  createdAt    DateTime @default(now())
+
+  agency     Agency  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  invoice    Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  recordedBy User    @relation("InvoicePaymentRecordedBy", fields: [recordedById], references: [id], onDelete: Cascade)
+
+  @@index([agencyId])
+  @@index([invoiceId])
+}
+
+// ============================================================================
+// Sales-to-Delivery Onboarding
+// ============================================================================
+
+model ProjectOnboarding {
+  id                   String   @id @default(cuid())
+  agencyId             String
+  projectId            String   @unique
+  agreedScope          String?  @db.Text
+  deliverablesSummary  String?  @db.Text
+  pricingSummary       String?  @db.Text
+  paymentTerms         String?  @db.Text
+  assumptions          String?  @db.Text
+  exclusions           String?  @db.Text
+  primaryContactId     String?
+  authorizedApproverId String?
+  communicationPrefs   String?  @db.Text
+  approvalProcess      String?  @db.Text
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  agency             Agency                  @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project            Project                 @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  primaryContact     ClientContact?          @relation("OnboardingPrimaryContact", fields: [primaryContactId], references: [id], onDelete: SetNull)
+  authorizedApprover ClientContact?          @relation("OnboardingAuthorizedApprover", fields: [authorizedApproverId], references: [id], onDelete: SetNull)
+  items              ProjectOnboardingItem[]
+
+  @@index([agencyId])
+}
+
+model ProjectOnboardingItem {
+  id           String                 @id @default(cuid())
+  onboardingId String
+  category     OnboardingItemCategory
+  title        String
+  description  String?                @db.Text
+  status       OnboardingItemStatus   @default(PENDING)
+  assignedToId String?
+  notes        String?                @db.Text
+  completedAt  DateTime?
+  sortOrder    Int                    @default(0)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  onboarding ProjectOnboarding @relation(fields: [onboardingId], references: [id], onDelete: Cascade)
+  assignedTo User?             @relation("OnboardingItemAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+
+  @@index([onboardingId])
+}
+
+model ActivityEvent {
+  id              String   @id @default(cuid())
+  agencyId        String
+  projectId       String?
+  entityType      String
+  entityId        String
+  eventType       String
+  actorId         String?
+  metadata        Json
+  isClientVisible Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  agency  Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  actor   User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([agencyId, createdAt])
+  @@index([entityType, entityId])
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  agencyId  String
+  userId    String
+  title     String
+  body      String
+  linkUrl   String?
+  isRead    Boolean   @default(false)
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  agency Agency @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([agencyId, userId, isRead])
+}
